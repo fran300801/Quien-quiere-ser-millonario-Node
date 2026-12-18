@@ -5,11 +5,13 @@ import { validarJWT } from '../middlewares/validarJWT.js';
 import { esAdmin, esJugador } from '../middlewares/validarRoles.js';
 import controladorUser from '../controllers/userController.js';
 import controladorAdmin from '../controllers/adminController.js';
-import controladorAuth from '../controllers/authController.js';
-
+import { router as authRoutes } from './authRoutes.js';
 
 export const router = Router();
-    
+
+
+router.use('/auth', authRoutes);
+
 router.post('/preguntas',
     [
         body('texto_pregunta').trim().notEmpty().withMessage('texto_pregunta es obligatorio').isLength({ max: 255 }).withMessage('texto_pregunta no puede pasar de 255 caracteres'),
@@ -27,40 +29,9 @@ router.post('/preguntas',
 );
 
 
-router.post('/registro',
-    [
-        body('nombre').trim().notEmpty().withMessage('nombre es obligatorio').isLength({ max: 50 }).withMessage('nombre no puede pasar de 50 caracteres'),
-        body('email').isEmail().withMessage('email debe ser un correo electrónico válido'),
-        body('password').isLength({ min: 4 }).withMessage('password debe tener al menos 4 caracteres'),
-        body('rol').isIn(['true', 'false']).withMessage('rol debe ser true o false, con o sin comillas')
-    ],
-    validarCampos,
-    controladorAuth.registro
-);
-
-router.post('/login',
-    [
-        body('email').isEmail().withMessage('email debe ser un correo electrónico válido'),
-        body('password').notEmpty().withMessage('password es obligatorio')
-    ],
-    validarCampos,
-    controladorAuth.login
-);
-
-// router.post('/partidas', 
-//     [
-        
-        
-        
-//     ],
-// controladorUser.comenzarPartida);
-
-router.get('/partidas/:id/pregunta', controladorUser.preguntaAleatoria);
-
-router.post('/partidas/:id/respuesta', controladorUser.enviarRespuesta);
-
-router.post('/partidas/:id/comodines/:tipo', controladorUser.comodines);
-
-router.get('/partidas/:id/puntuacion', controladorUser.consultarPuntuacion);
-
-router.post('/partidas/:id/finalizar', controladorUser.finalizarPartida);
+router.post('/partidas', validarJWT, esJugador, controladorUser.comenzarPartida);
+router.get('/partidas/:id/pregunta', validarJWT, esJugador, controladorUser.preguntaAleatoria);
+router.post('/partidas/:id/respuesta', validarJWT, esJugador, controladorUser.enviarRespuesta);
+router.post('/partidas/:id/comodines/:tipo', validarJWT, esJugador, controladorUser.comodines);
+router.get('/partidas/:id/puntuacion', validarJWT, esJugador, controladorUser.consultarPuntuacion);
+router.post('/partidas/:id/finalizar', validarJWT, esJugador, controladorUser.finalizarPartida);

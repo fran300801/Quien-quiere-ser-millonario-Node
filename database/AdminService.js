@@ -1,28 +1,32 @@
-import { conx } from './Conexion.js';
+import db from './ConexionSequelize.js';
+import { Respuesta, Pregunta, RespuestasPregunta } from '../models/asociaciones.js';
 
 class AdminService {
 
-    crearPreguntaAdmin = async (texto_pregunta, categoria, dificultad, respuestas, indice_correcta) => {
-        const r = await conx.query(
-            'INSERT INTO Respuesta (texto_respuesta) VALUES ?',
-            [respuestas.map(texto => [texto])]
-        );
+    // Crea la pregunta, sus 4 respuestas y las relaciona. Todo en una transacción: o se guarda todo o nada.
+    async crearPreguntaAdmin(texto_pregunta, categoria, dificultad, respuestas, indice_correcta) {
+        return await db.transaction(async (t) => {
+            const ids = [];
+            for (const texto_respuesta of respuestas) {
+                const r = await Respuesta.create({ texto_respuesta }, { transaction: t });
+                ids.push(r.id_respuesta);
+            }
 
-        const ids = respuestas.map((_, i) => r.insertId + i);
+            const pregunta = await Pregunta.create({
+                texto_pregunta,
+                categoria,
+                dificultad,
+                id_respuesta_correcta: ids[indice_correcta]
+            }, { transaction: t });
 
-        const p = await conx.query(
-            'INSERT INTO Pregunta (texto_pregunta, id_respuesta_correcta, categoria, dificultad) VALUES (?, ?, ?, ?)',
-            [texto_pregunta, ids[indice_correcta], categoria, dificultad]
-        );
+            await RespuestasPregunta.bulkCreate(
+                ids.map(id_respuesta => ({ id_pregunta: pregunta.id_pregunta, id_respuesta })),
+                { transaction: t }
+            );
 
-        await conx.query(
-            'INSERT INTO Respuestas_pregunta (id_pregunta, id_respuesta) VALUES ?',
-            [ids.map(id => [p.insertId, id])]
-        );
-
-        return p.insertId;
+            return pregunta.id_pregunta;
+        });
     }
-
 }
 
 export default AdminService;

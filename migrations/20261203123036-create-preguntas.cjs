@@ -10,18 +10,29 @@ module.exports = {
         primaryKey: true,
         type: Sequelize.INTEGER
       },
-      texto_pregunta: Sequelize.STRING,
+      texto_pregunta: {
+        allowNull: false,
+        type: Sequelize.STRING(255)
+      },
       id_respuesta_correcta: {
+        allowNull: false,
         type: Sequelize.INTEGER,
         references: {
-          model: {
-            tableName: 'respuesta'
-          },
+          model: { tableName: 'respuesta' },
           key: 'id_respuesta'
-        }
+        },
+        onUpdate: 'CASCADE',
+        onDelete: 'RESTRICT'
       },
-      categoria: Sequelize.STRING,
-      dificultad: Sequelize.INTEGER,
+      categoria: {
+        allowNull: false,
+        type: Sequelize.STRING(50)
+      },
+      // 1 (muy fácil) a 5 (muy difícil). Coincide con la ronda en la que sale.
+      dificultad: {
+        allowNull: false,
+        type: Sequelize.INTEGER
+      },
     });
   },
   async down(queryInterface, Sequelize) {

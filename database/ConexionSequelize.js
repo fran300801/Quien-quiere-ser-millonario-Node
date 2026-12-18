@@ -39,7 +39,7 @@ const dbsequelize = new Sequelize(
 const cerrarConexion = async () => {
     try {
         console.log(kleur.yellow().bold("🟡 Cerrando conexiones con la BD..."));
-        await db.close();
+        await dbsequelize.close();
         console.log(kleur.green().bold("🖖🏻 Conexiones con la BD cerradas correctamente."));
         process.exit(0);
     } catch (err) {

@@ -2,7 +2,7 @@
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
-async up(queryInterface, Sequelize) {
+  async up(queryInterface, Sequelize) {
     await queryInterface.createTable('respuesta', {
       id_respuesta: {
         allowNull: false,
@@ -10,7 +10,10 @@ async up(queryInterface, Sequelize) {
         primaryKey: true,
         type: Sequelize.INTEGER
       },
-      texto_respuesta: Sequelize.STRING,
+      texto_respuesta: {
+        allowNull: false,
+        type: Sequelize.STRING(255)
+      },
     });
   },
   async down(queryInterface, Sequelize) {

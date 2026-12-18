@@ -10,14 +10,26 @@ module.exports = {
         primaryKey: true,
         type: Sequelize.INTEGER
       },
-      nombre: Sequelize.STRING,
-      email: { 
-        type: Sequelize.STRING,
+      nombre: {
         allowNull: false,
-        unique: true
+        unique: true,
+        type: Sequelize.STRING(50)
       },
-      pass: Sequelize.STRING,
-      rol: Sequelize.BOOLEAN,
+      email: {
+        allowNull: false,
+        unique: true,
+        type: Sequelize.STRING(100)
+      },
+      // NULL para los usuarios que se registran con Google (no tienen contraseña)
+      pass: {
+        allowNull: true,
+        type: Sequelize.STRING(255)
+      },
+      rol: {
+        allowNull: false,
+        defaultValue: false,
+        type: Sequelize.BOOLEAN
+      },
     });
   },
   async down(queryInterface, Sequelize) {

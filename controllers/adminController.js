@@ -1,27 +1,21 @@
 import { response, request } from 'express';
 import AdminService from '../database/AdminService.js';
 
-const conx = new AdminService();
+const service = new AdminService();
 
 const controladorAdmin = {
-    
-   crearPregunta: (req = request, res = response) => {
 
-        conx.crearPreguntaAdmin(
-            req.body.texto_pregunta,
-            req.body.categoria,
-            req.body.dificultad,
-            req.body.respuestas,
-            req.body.indice_correcta
-        )
-        .then(msg => {
+    crearPregunta: async (req = request, res = response) => {
+        try {
+            const { texto_pregunta, categoria, dificultad, respuestas, indice_correcta } = req.body;
+            const id_pregunta = await service.crearPreguntaAdmin(texto_pregunta, categoria, dificultad, respuestas, indice_correcta);
+
             console.log('Pregunta creada');
-            res.status(201).json({ mensaje: 'Pregunta creada', id_pregunta: msg });
-        })
-        .catch(err => {
-            console.log('Error creando pregunta');
-            res.status(500).json(err);
-        });
+            return res.status(201).json({ mensaje: 'Pregunta creada', id_pregunta });
+        } catch (error) {
+            console.error('Error creando pregunta:', error.message);
+            return res.status(500).json({ msg: 'Error creando la pregunta.' });
+        }
     }
 
 };

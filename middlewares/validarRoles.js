@@ -1,16 +1,13 @@
 export const esAdmin = (req, res, next) => {
-    if (req.rol !== 'true') {
-        return res.status(403).json({'msg':'No es posible el acceso como no admin.'})
+    if (!req.roles || !req.roles.includes('admin')) {
+        return res.status(403).json({ msg: 'No es posible el acceso como no admin.' });
     }
-    console.log(req.id_user + " accediendo como admin...")
-    next()
+    next();
 }
 
 export const esJugador = (req, res, next) => {
-    console.log(req.rol)
-    if (req.rol !== 'false') {
-        return res.status(403).json({'msg':'No es posible el acceso como no jugador.'})
+    if (!req.roles || !req.roles.includes('jugador')) {
+        return res.status(403).json({ msg: 'No es posible el acceso como no jugador.' });
     }
-    console.log(req.id_user + " accediendo como jugador...")
-    next()
+    next();
 }
