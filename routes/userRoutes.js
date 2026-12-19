@@ -12,6 +12,8 @@ export const router = Router();
 
 router.use('/auth', authRoutes);
 
+
+//ÚNICA RUTA DEL ADMIN
 router.post('/preguntas',
     [
         body('texto_pregunta').trim().notEmpty().withMessage('texto_pregunta es obligatorio').isLength({ max: 255 }).withMessage('texto_pregunta no puede pasar de 255 caracteres'),
@@ -19,8 +21,7 @@ router.post('/preguntas',
         body('dificultad').isInt({ min: 1, max: 5 }).withMessage('dificultad debe ser un número entre 1 y 5').toInt(),
         body('respuestas').isArray({ min: 4, max: 4 }).withMessage('respuestas debe ser un array de 4 textos'),
         body('respuestas.*').trim().notEmpty().withMessage('las respuestas no pueden estar vacías').isLength({ max: 255 }).withMessage('cada respuesta puede tener como máximo 255 caracteres'),
-        body('indice_correcta').isInt({ min: 0, max: 3 }).withMessage('indice_correcta debe ser un número entre 0 y 3').toInt(),
-        validarCampos
+        body('indice_correcta').isInt({ min: 0, max: 3 }).withMessage('indice_correcta debe ser un número entre 0 y 3').toInt()
     ],
     validarJWT,
     esAdmin,

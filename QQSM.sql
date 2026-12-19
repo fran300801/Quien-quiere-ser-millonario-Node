@@ -46,7 +46,7 @@ CREATE TABLE Respuestas_pregunta (
 -- User (rol: FALSE = usuario, TRUE = admin)
 CREATE TABLE `User` (
     id_user INT AUTO_INCREMENT PRIMARY KEY,
-    nombre  VARCHAR(50) NOT NULL UNIQUE,
+    nombre  VARCHAR(50) NOT NULL,
     email   VARCHAR(100) NOT NULL UNIQUE,
     pass    VARCHAR(255) NOT NULL,
     rol     BOOLEAN NOT NULL DEFAULT FALSE

@@ -14,9 +14,9 @@ export const validarJWT = (req, res, next) => {
     }
 
     try {
-        const { uid, roles } = jwt.verify(token, secret);
+        const { uid, rol } = jwt.verify(token, secret);
         req.uid = uid;
-        req.roles = roles || [];
+        req.rol = rol;
         return next();
     } catch (error) {
         return res.status(401).json({ msg: 'Token no válido.' });

@@ -5,7 +5,7 @@ import { googleVerify } from '../helpers/google-verify.js';
 
 const service = new UserService();
 
-const rolesDe = (user) => [user.rol ? 'admin' : 'jugador'];
+const rolesDe = (user) => [user.rol === 1 ? "true" : "false"];
 
 const datosUsuario = (user) => ({
     id: user.id_user,
@@ -46,7 +46,7 @@ const controladorAuth = {
 
         } catch (error) {
             if (error.name === 'SequelizeUniqueConstraintError') {
-                return res.status(409).json({ msg: 'Ya existe un usuario con ese nombre o email.' });
+                return res.status(409).json({ msg: 'Ya existe un usuario con ese email.' });
             }
             console.error('No se pudo registrar el usuario:', error.message);
             return res.status(500).json({ msg: 'Registro incorrecto.' });
