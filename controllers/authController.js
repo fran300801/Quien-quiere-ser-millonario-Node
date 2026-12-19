@@ -5,7 +5,7 @@ import { googleVerify } from '../helpers/google-verify.js';
 
 const service = new UserService();
 
-const rolesDe = (user) => [user.rol === 1 ? "true" : "false"];
+const rolesDe = (user) => (user.rol ? 1 : 0);
 
 const datosUsuario = (user) => ({
     id: user.id_user,

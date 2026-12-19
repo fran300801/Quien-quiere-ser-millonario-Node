@@ -14,8 +14,8 @@ export const validarJWT = (req, res, next) => {
     }
 
     try {
-        const { uid, rol } = jwt.verify(token, secret);
-        req.uid = uid;
+        const { user_id, rol } = jwt.verify(token, secret);
+        req.uid = user_id;
         req.rol = rol;
         return next();
     } catch (error) {
