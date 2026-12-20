@@ -28,8 +28,18 @@ class UserService {
 
     // esto es para los usuarios de google porque no tienen pass.
     async comprobarPassword(usuario, password) {
-        if (!usuario.pass) return false;
+        if (!usuario.pass) {
+            return false
+        };
         return await bcrypt.compare(password, usuario.pass);
+    }
+
+    async actualizarFoto(id_user, img) {
+        const usuario = await this.getPorId(id_user);
+        if (!usuario) {
+            throw new Error('Usuario no encontrado');
+        } 
+        return await usuario.update({ img });
     }
 }
 

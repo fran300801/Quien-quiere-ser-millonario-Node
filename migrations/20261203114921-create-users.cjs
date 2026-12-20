@@ -30,6 +30,10 @@ module.exports = {
         defaultValue: false,
         type: Sequelize.BOOLEAN
       },
+      img: {
+        allowNull: true,
+        type: Sequelize.STRING(500)
+      }
     });
   },
   async down(queryInterface, Sequelize) {
