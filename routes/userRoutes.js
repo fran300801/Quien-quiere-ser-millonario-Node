@@ -32,7 +32,5 @@ router.post('/preguntas',
 
 router.post('/partidas', validarJWT, esJugador, controladorUser.comenzarPartida);
 router.get('/partidas/:id/pregunta', validarJWT, esJugador, controladorUser.preguntaAleatoria);
-router.post('/partidas/:id/respuesta', validarJWT, esJugador, controladorUser.enviarRespuesta);
 router.post('/partidas/:id/comodines/:tipo', validarJWT, esJugador, controladorUser.comodines);
 router.get('/partidas/:id/puntuacion', validarJWT, esJugador, controladorUser.consultarPuntuacion);
-router.post('/partidas/:id/finalizar', validarJWT, esJugador, controladorUser.finalizarPartida);

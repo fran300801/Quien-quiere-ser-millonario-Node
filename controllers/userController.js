@@ -3,6 +3,12 @@ import PartidaService from '../database/PartidaService.js';
 
 const service = new PartidaService();
 
+const borrarCacheRanking = async (redisClient) => {
+    if (redisClient.isReady) {
+        await redisClient.del('ranking');
+    }
+};
+
 const leerIdPartida = (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) {
@@ -34,7 +40,7 @@ const controladorUser = {
         }
     },
 
-    enviarRespuesta: async (req, res = response) => {
+    enviarRespuesta: async (req, res = response, redisClient) => {
         const id = leerIdPartida(req, res);
         if (id === null) return;
 
@@ -45,6 +51,9 @@ const controladorUser = {
 
         try {
             const resultado = await service.responder(id, Number(req.uid), id_respuesta);
+            if (resultado.estado === 'ganada' || resultado.estado === 'perdida') {
+                await borrarCacheRanking(redisClient);
+            }
             res.status(200).json(resultado);
         } catch (error) {
             res.status(400).json({ msg: error.message });
@@ -64,7 +73,9 @@ const controladorUser = {
 
     comodines: async (req, res = response) => {
         const id = leerIdPartida(req, res);
-        if (id === null) return;
+        if (id === null) {
+            return;
+        }
         try {
             const resultado = await service.usarComodin(id, Number(req.uid), req.params.tipo);
             res.status(200).json(resultado);
@@ -73,11 +84,14 @@ const controladorUser = {
         }
     },
 
-    finalizarPartida: async (req, res = response) => {
+    finalizarPartida: async (req, res = response, redisClient) => {
         const id = leerIdPartida(req, res);
-        if (id === null) return;
+        if (id === null) {
+            return;
+        }
         try {
             const resultado = await service.finalizarPartida(id, Number(req.uid));
+            await borrarCacheRanking(redisClient);
             res.status(200).json(resultado);
         } catch (error) {
             res.status(400).json({ msg: error.message });
