@@ -1,41 +1,33 @@
-import { Op, fn, col, literal } from 'sequelize';
+import { Op } from 'sequelize';
 import { Partida, PartidaPregunta, Pregunta, User } from '../models/asociaciones.js';
-
-const TAMANO_RANKING = 10;
 
 class EstadisticasService {
 
     async getRanking() {
-        const filas = await Partida.findAll({
-            attributes: [
-                'id_user',
-                [fn('SUM', col('premio_acumulado')), 'premio_total'],
-                [fn('COUNT', col('id_partida')), 'partidas'],
-                [fn('SUM', literal("CASE WHEN estado = 'ganada' THEN 1 ELSE 0 END")), 'ganadas']
-            ],
+        const partidas = await Partida.findAll({
             where: { estado: { [Op.ne]: 'en_curso' } },
-            include: [{ model: User, as: 'user', attributes: ['nombre'] }],
-            group: ['Partida.id_user', 'user.id_user'],
-            order: [[literal('premio_total'), 'DESC']],
-            limit: TAMANO_RANKING,
-            raw: true,
-            nest: true
+            include: [{ model: User, as: 'user', attributes: ['nombre'] }]
         });
 
-        const premios_totales = await Partida.sum('premio_acumulado', {
-            where: { estado: { [Op.ne]: 'en_curso' } }
-        });
+        const porUsuario = {};
+        let premios_totales_de_todos = 0;
 
-        return {
-            premios_totales_de_todos: premios_totales || 0,
-            ranking: filas.map((f, i) => ({
-                posicion: i + 1,
-                nombre: f.user.nombre,
-                premio_total: Number(f.premio_total),
-                partidas: Number(f.partidas),
-                ganadas: Number(f.ganadas)
-            }))
-        };
+        for (const p of partidas) {
+            if (!porUsuario[p.id_user]) {
+                porUsuario[p.id_user] = { nombre: p.user.nombre, premio_total: 0, partidas: 0, ganadas: 0 };
+            }
+            porUsuario[p.id_user].premio_total += p.premio_acumulado;
+            porUsuario[p.id_user].partidas += 1;
+            if (p.estado === 'ganada') {
+                porUsuario[p.id_user].ganadas += 1;
+            }
+
+            premios_totales_de_todos += p.premio_acumulado;
+        }
+
+        // Se ordenan de mayor a menor premio y se quedan los 10 primeros
+        const ranking = Object.values(porUsuario).sort((a, b) => b.premio_total - a.premio_total).slice(0, 10).map((u, i) => ({ posicion: i + 1, ...u }));
+        return { premios_totales_de_todos, ranking };
     }
 
     async getMisEstadisticas(id_user) {

@@ -52,7 +52,7 @@ class Server {
     routes(){
             this.app.use(this.uploadsPath, uploadsRoutes);
             this.app.use(this.usuariosPath, userRoutes);
-            this.app.use(this.rankingPath, rankingRoutes(this.redisClient));
+            this.app.use(this.usuariosPath, rankingRoutes(this.redisClient));
     }
 
     listen() {

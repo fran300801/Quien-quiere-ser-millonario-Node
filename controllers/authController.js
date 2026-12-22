@@ -11,7 +11,8 @@ const datosUsuario = (user) => ({
     id: user.id_user,
     nombre: user.nombre,
     email: user.email,
-    rol: user.rol
+    rol: user.rol,
+    img: user.img
 });
 
 const controladorAuth = {

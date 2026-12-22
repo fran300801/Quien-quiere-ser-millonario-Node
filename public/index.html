@@ -118,6 +118,8 @@
       font: inherit;
       transition: border-color .2s, box-shadow .2s;
     }
+    table { border-collapse: collapse; width: 100%; margin-top: .6rem; }
+    th, td { border-bottom: 1px solid #ddd; padding: .4rem; text-align: left; }
 
     input:focus, select:focus {
       border-color: var(--azul-claro);
@@ -385,9 +387,7 @@
   <h1>¿Quién quiere ser millonario?</h1>
   <p class="muted">Inicia sesión con tu correo o con Google para jugar.</p>
 
-  <!-- ===================== LOGIN / REGISTRO ===================== -->
   <div class="card" id="auth_card">
-    <!-- Login con correo y contraseña -->
     <div id="form_login">
       <h3>Iniciar sesión</h3>
       <input type="email" id="login_email" placeholder="Correo electrónico">
@@ -398,7 +398,6 @@
       </div>
     </div>
 
-    <!-- Registro con correo y contraseña -->
     <div id="form_registro">
       <h3>Crear cuenta</h3>
       <input type="text" id="reg_nombre" placeholder="Nombre de usuario">
@@ -415,18 +414,14 @@
     <!-- Configuración de Google Identity Services (GSI). data-client_id se asigna por JS desde config.js -->
     <div id="g_id_onload"
       data-callback="handleCredentialResponse"
-      data-auto_prompt="true"
+      data-auto_prompt="false"
       data-auto_select="false">
     </div>
-    <!-- g_id_onload:
-         data-callback: nombre de la función JS que recibe la credencial (response.credential = id_token JWT de Google).
-         data-auto_prompt: "true" | "false" — si true, muestra automáticamente el prompt One Tap al cargar la página.
-         data-auto_select: "true" | "false" — si true, autoselecciona/inicia sesión si solo hay una cuenta Google activa (sin clic). -->
 
     <div class="g_id_signin"
       data-type="standard"
       data-size="large"
-      data-theme="black"
+      data-theme="filled_blue"
       data-text="sign_in_with"
       data-shape="square"
       data-logo_alignment="center">
@@ -435,14 +430,12 @@
     <p id="auth_status" class="muted"></p>
   </div>
 
-  <!-- ===================== USUARIO LOGUEADO ===================== -->
   <div class="card" id="user_info">
     <p><img id="user_img" alt="Avatar" referrerpolicy="no-referrer" style="display:none; width:64px; height:64px; border-radius:50%;"></p>
     <p><strong>Usuario:</strong> <span id="user_name"></span> (<span id="user_email"></span>) <span id="user_rol" class="muted"></span></p>
     <button id="g_id_signout" type="button">Cerrar sesión</button>
   </div>
 
-  <!-- Foto de perfil (solo usuarios que no han entrado con Google) -->
   <div class="card" id="foto_card">
     <h3>Foto de perfil</h3>
     <input type="file" id="foto_input" accept="image/png,image/jpeg,image/jpg,image/webp">
@@ -451,7 +444,6 @@
     <p id="foto_status" class="muted"></p>
   </div>
 
-  <!-- ===================== JUEGO ===================== -->
   <div class="card" id="juego">
     <h3>Partida</h3>
     <p id="partida_info" class="muted">No tienes ninguna partida en curso.</p>
@@ -477,7 +469,16 @@
     <p id="juego_status" class="muted"></p>
   </div>
 
-  <!-- ===================== ADMINISTRADOR ===================== -->
+  <div class="card" id="ranking_card">
+    <h3>Ranking</h3>
+    <div class="fila">
+      <button type="button" id="btn_ranking">Ver ranking</button>
+      <button type="button" id="btn_mias">Mis estadísticas</button>
+    </div>
+    <div id="ranking_resultado"></div>
+    <p id="ranking_status" class="muted"></p>
+  </div>
+
   <div class="card" id="admin_card">
     <h3>Crear pregunta (administrador)</h3>
     <input type="text" id="adm_texto" placeholder="Enunciado de la pregunta">
@@ -511,14 +512,10 @@
 
     const $ = (id) => document.getElementById(id);
 
-    // Estado del juego
     let idPartida = localStorage.getItem('id_partida');
     let preguntaActual = null;
     let ocupado = false;
 
-    // ------------------------------------------------------------------
-    // Utilidades
-    // ------------------------------------------------------------------
     function setStatus(id, msg, clase) {
       const el = $(id);
       if (!el) return;
@@ -526,14 +523,13 @@
       el.className = clase || 'muted';
     }
 
-    // Llamada a la API: añade el token (x-token) y devuelve { ok, status, data }
     async function api(ruta, metodo = 'GET', body = null) {
       const opciones = { method: metodo, headers: {} };
       const token = localStorage.getItem('token');
       if (token) opciones.headers['x-token'] = token;
 
       if (body instanceof FormData) {
-        opciones.body = body; // el navegador pone el Content-Type multipart con su boundary
+        opciones.body = body;
       } else if (body) {
         opciones.headers['Content-Type'] = 'application/json';
         opciones.body = JSON.stringify(body);
@@ -541,9 +537,8 @@
 
       const res = await fetch(backendUrl + ruta, opciones);
       let data = {};
-      try { data = await res.json(); } catch (e) { /* respuesta sin JSON */ }
+      try { data = await res.json(); } catch (e) {}
 
-      // Token caducado o no válido: se cierra la sesión
       if (res.status === 401 && token) {
         cerrarSesionLocal();
         setStatus('auth_status', 'Tu sesión ha caducado. Vuelve a iniciar sesión.', 'error');
@@ -551,9 +546,6 @@
       return { ok: res.ok, status: res.status, data };
     }
 
-    // ------------------------------------------------------------------
-    // Sesión (login / registro / Google)
-    // ------------------------------------------------------------------
     function guardarSesion(usu, token, img, conGoogle) {
       localStorage.setItem('token', token || '');
       localStorage.setItem('email', usu.email || '');
@@ -591,10 +583,12 @@
       $('user_info').style.display = 'block';
       $('g_id_signout').style.display = 'inline-block';
 
-      // Los administradores crean preguntas; los jugadores juegan
       $('admin_card').style.display = esAdmin ? 'block' : 'none';
+      $('ranking_card').style.display = 'block';
+      $('btn_mias').style.display = esAdmin ? 'none' : 'inline-block';
+      $('ranking_resultado').replaceChildren();
+      setStatus('ranking_status', '');
       $('juego').style.display = esAdmin ? 'none' : 'block';
-      // La foto solo la pueden cambiar quienes no han entrado con Google
       $('foto_card').style.display = (!esAdmin && localStorage.getItem('google') !== '1') ? 'block' : 'none';
 
       if (!esAdmin) recuperarPartida();
@@ -605,6 +599,7 @@
       $('user_info').style.display = 'none';
       $('g_id_signout').style.display = 'none';
       $('juego').style.display = 'none';
+      $('ranking_card').style.display = 'none';
       $('admin_card').style.display = 'none';
       $('foto_card').style.display = 'none';
       $('user_name').textContent = '';
@@ -642,7 +637,6 @@
         const { ok, data } = await api('/auth/registro', 'POST', { nombre, email, password });
         if (!ok) throw new Error(mensajeError(data, 'Registro incorrecto'));
 
-        // Cuenta creada: entramos directamente
         const resLogin = await api('/auth/login', 'POST', { email, password });
         if (!resLogin.ok) throw new Error(mensajeError(resLogin.data, 'No se pudo iniciar sesión'));
         guardarSesion(resLogin.data.usu, resLogin.data.token, resLogin.data.usu.img, false);
@@ -652,7 +646,6 @@
       }
     }
 
-    // El backend responde { msg } o, si fallan las validaciones, { errores: [...] } (express-validator)
     function mensajeError(data, porDefecto) {
       if (data && data.msg) return data.msg;
       if (data && Array.isArray(data.errores) && data.errores.length) {
@@ -661,7 +654,6 @@
       return porDefecto;
     }
 
-    // Callback de Google: response.credential es el id_token que se manda al backend
     async function handleCredentialResponse(response) {
       try {
         setStatus('auth_status', 'Verificando token con el backend...');
@@ -678,15 +670,12 @@
     }
     window.handleCredentialResponse = handleCredentialResponse;
 
-    // ------------------------------------------------------------------
-    // Foto de perfil (Cloudinary a través del backend)
-    // ------------------------------------------------------------------
     async function subirFoto() {
       const fichero = $('foto_input').files[0];
       if (!fichero) return setStatus('foto_status', 'Elige una imagen primero.', 'error');
 
       const formdata = new FormData();
-      formdata.append('archivo', fichero, fichero.name); // el campo debe llamarse "archivo"
+      formdata.append('archivo', fichero, fichero.name);
 
       try {
         setStatus('foto_status', 'Subiendo...');
@@ -701,9 +690,6 @@
       }
     }
 
-    // ------------------------------------------------------------------
-    // Juego
-    // ------------------------------------------------------------------
     function mostrarPartida(info) {
       $('partida_info').textContent = info;
     }
@@ -725,7 +711,6 @@
       $('btn_nueva').style.display = 'inline-block';
     }
 
-    // Pinta las respuestas como botones. "votos" (opcional) añade el % del público.
     function pintarRespuestas(respuestas, votos) {
       const cont = $('respuestas');
       cont.replaceChildren();
@@ -759,12 +744,11 @@
       document.querySelectorAll('#respuestas button, #comodines button, #btn_siguiente, #btn_plantarse, #btn_nueva')
         .forEach((b) => { b.disabled = valor; });
       if (!valor) {
-        $('btn_llamada').disabled = true; // la llamada todavía no está disponible
+        $('btn_llamada').disabled = true;
         actualizarComodines();
       }
     }
 
-    // Desactiva los comodines que ya se han usado en la partida
     let comodinesUsados = [];
     function actualizarComodines() {
       $('btn_cincuenta').disabled = ocupado || comodinesUsados.includes('50:50');
@@ -782,7 +766,6 @@
       return data;
     }
 
-    // Al entrar, si ya tenía una partida en curso se le ofrece continuarla
     async function recuperarPartida() {
       if (!idPartida) return;
       const data = await actualizarPuntuacion();
@@ -805,7 +788,6 @@
       if (ok) {
         idPartida = String(data.id_partida);
       } else {
-        // Si ya tenía una en curso, el mensaje trae su id: la retomamos
         const m = /id_partida (\d+)/.exec((data && data.msg) || '');
         if (!m) return setStatus('juego_status', mensajeError(data, 'No se pudo empezar la partida (' + status + ')'), 'error');
         idPartida = m[1];
@@ -830,7 +812,7 @@
     }
 
     async function responder(idRespuesta) {
-      bloquear(true); // se bloquean los botones mientras se responde
+      bloquear(true);
       const { ok, data } = await api('/partidas/' + idPartida + '/respuesta', 'POST', { id_respuesta: idRespuesta });
       if (!ok) {
         bloquear(false);
@@ -849,11 +831,9 @@
           await actualizarPuntuacion();
         }
       } else if (data.segunda_oportunidad) {
-        // Primer fallo con la segunda oportunidad activada: puede volver a responder
         setStatus('juego_status', data.msg, 'error');
         pintarRespuestas(data.respuestas);
       } else {
-        // Fallo definitivo
         const c = data.respuesta_correcta;
         setStatus('juego_status', data.msg + (c ? ' La correcta era: ' + c.texto_respuesta : ''), 'error');
         mostrarPartida('Partida terminada · Premio: ' + data.premio_acumulado + ' €');
@@ -875,7 +855,7 @@
       if (tipo === 'cincuenta') {
         pintarRespuestas(data.respuestas);
       } else if (tipo === 'publico') {
-        pintarRespuestas(data.votos, data.votos); // las opciones que quedan, con su porcentaje
+        pintarRespuestas(data.votos, data.votos);
       }
       setStatus('juego_status', data.msg || ('Has usado el comodín ' + data.comodin + '.'), 'ok');
       bloquear(false);
@@ -895,9 +875,77 @@
       $('btn_nueva').disabled = false;
     }
 
-    // ------------------------------------------------------------------
-    // Administrador: crear preguntas
-    // ------------------------------------------------------------------
+    function crearTabla(cabeceras, filas) {
+      const tabla = document.createElement('table');
+      const cabecera = document.createElement('tr');
+      cabeceras.forEach((texto) => {
+        const th = document.createElement('th');
+        th.textContent = texto;
+        cabecera.appendChild(th);
+      });
+      tabla.appendChild(cabecera);
+
+      filas.forEach((fila) => {
+        const tr = document.createElement('tr');
+        fila.forEach((valor) => {
+          const td = document.createElement('td');
+          td.textContent = valor;
+          tr.appendChild(td);
+        });
+        tabla.appendChild(tr);
+      });
+      return tabla;
+    }
+
+    async function verRanking() {
+      const cont = $('ranking_resultado');
+      cont.replaceChildren();
+      setStatus('ranking_status', 'Cargando...');
+
+      const { ok, data } = await api('/ranking');
+      if (!ok) return setStatus('ranking_status', mensajeError(data, 'No se pudo obtener el ranking'), 'error');
+
+      if (!data.ranking) return setStatus('ranking_status', data.msg || 'Todavía no hay datos.');
+
+      cont.appendChild(crearTabla(
+        ['#', 'Jugador', 'Premio total', 'Partidas', 'Ganadas'],
+        data.ranking.map((r) => [r.posicion, r.nombre, r.premio_total + ' €', r.partidas, r.ganadas])
+      ));
+      setStatus('ranking_status', 'Premios ganados entre todos: ' + data.premios_totales_de_todos + ' €');
+    }
+
+    async function verMisEstadisticas() {
+      const cont = $('ranking_resultado');
+      cont.replaceChildren();
+      setStatus('ranking_status', 'Cargando...');
+
+      const { ok, data } = await api('/estadisticas/mias');
+      if (!ok) return setStatus('ranking_status', mensajeError(data, 'No se pudieron obtener tus estadísticas'), 'error');
+
+      cont.appendChild(crearTabla(['Estadística', 'Valor'], [
+        ['Partidas jugadas', data.partidas_jugadas],
+        ['Ganadas', data.ganadas],
+        ['Plantadas', data.plantadas],
+        ['Perdidas', data.perdidas],
+        ['Premio total', data.premio_total + ' €'],
+        ['Mejor premio', data.mejor_premio + ' €'],
+        ['Preguntas respondidas', data.preguntas_respondidas],
+        ['Aciertos', data.aciertos],
+        ['Porcentaje de acierto', data.porcentaje_acierto + ' %']
+      ]));
+
+      if (data.preguntas_falladas.length > 0) {
+        const titulo = document.createElement('h4');
+        titulo.textContent = 'Preguntas falladas';
+        cont.appendChild(titulo);
+        cont.appendChild(crearTabla(
+          ['Pregunta', 'Categoría', 'Ronda'],
+          data.preguntas_falladas.map((f) => [f.texto_pregunta, f.categoria, f.ronda])
+        ));
+      }
+      setStatus('ranking_status', '');
+    }
+
     async function crearPregunta() {
       const respuestas = [0, 1, 2, 3].map((i) => $('adm_resp' + i).value.trim());
       const correcta = document.querySelector('input[name="adm_correcta"]:checked');
@@ -920,9 +968,6 @@
       }
     }
 
-    // ------------------------------------------------------------------
-    // Arranque
-    // ------------------------------------------------------------------
     window.onload = () => {
       if (!googleClientId || String(googleClientId).startsWith('TU_CLIENT_ID')) {
         setStatus('auth_status', 'Configura GOOGLE_CLIENT_ID en public/config.local.js para usar Google Sign-In.');
@@ -955,6 +1000,9 @@
       $('btn_segunda').addEventListener('click', () => usarComodin('segunda'));
 
       $('btn_crear_pregunta').addEventListener('click', crearPregunta);
+
+      $('btn_ranking').addEventListener('click', verRanking);
+      $('btn_mias').addEventListener('click', verMisEstadisticas);
 
       $('g_id_signout').addEventListener('click', () => {
         const email = localStorage.getItem('email');
