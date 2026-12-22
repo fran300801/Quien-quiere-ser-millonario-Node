@@ -34,6 +34,9 @@ Aplicación web completa inspirada en el clásico concurso televisivo **"¿Quié
 * **Interfaz Web:**
   * Cliente frontend incluido en la carpeta `public/` (`index.html`).
 
+## 🐈‍⬛ Enlace a GitHub del proyecto 
+[https://github.com/fran300801/Quien-quiere-ser-millonario-Node]
+
 ## 🛠 Tecnologías Utilizadas
 
 * **Entorno y Framework:** Node.js (`type: module`), Express `^5.3.0`, CORS, dotenv, kleur.
