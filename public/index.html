@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>¿Quién quiere ser millonario?</title>
   <style>
-
     :root {
       color-scheme: dark;
       --fondo: #050b1b;
@@ -170,7 +169,7 @@
     }
 
     .g_id_signin { display: flex; justify-content: center; margin-top: 1rem; }
-    #auth_status, #foto_status, #juego_status, #adm_status {
+    #auth_status, #foto_status, #juego_status, #adm_status, #ranking_status {
       min-height: 1.25rem;
       margin: 1rem 0 0;
       font-size: .92rem;
@@ -380,7 +379,6 @@
       #entre_rondas button { flex: 1; }
       #admin_card > div:has(input[type="radio"]) { gap: .35rem; }
     }
-
   </style>
 </head>
 <body>
@@ -398,7 +396,7 @@
       </div>
     </div>
 
-    <div id="form_registro">
+    <div id="form_registro" style="display:none;">
       <h3>Crear cuenta</h3>
       <input type="text" id="reg_nombre" placeholder="Nombre de usuario">
       <input type="email" id="reg_email" placeholder="Correo electrónico">
@@ -411,7 +409,6 @@
 
     <hr>
 
-    <!-- Configuración de Google Identity Services (GSI). data-client_id se asigna por JS desde config.js -->
     <div id="g_id_onload"
       data-callback="handleCredentialResponse"
       data-auto_prompt="false"
@@ -504,8 +501,10 @@
     const config = window.APP_CONFIG || {};
     const googleClientId = config.GOOGLE_CLIENT_ID;
     const backendUrl = config.BACKEND_URL || 'http://localhost:9090/api';
+    const originUrl = backendUrl.replace(/\/api\/?$/, '');
+    const graphqlPublicUrl = config.GRAPHQL_PUBLIC_URL || (originUrl + '/graphql-public');
+    const graphqlPrivateUrl = config.GRAPHQL_PRIVATE_URL || (originUrl + '/graphql-private');
 
-    // Asignar client_id antes de que GSI cargue (evita "Missing required parameter: client_id")
     if (googleClientId && !String(googleClientId).startsWith('TU_CLIENT_ID')) {
       document.getElementById('g_id_onload').setAttribute('data-client_id', googleClientId);
     }
@@ -515,12 +514,28 @@
     let idPartida = localStorage.getItem('id_partida');
     let preguntaActual = null;
     let ocupado = false;
+    let comodinesUsados = [];
 
     function setStatus(id, msg, clase) {
       const el = $(id);
       if (!el) return;
       el.textContent = msg || '';
       el.className = clase || 'muted';
+    }
+
+    function mensajeError(data, porDefecto) {
+      if (data && data.msg) return data.msg;
+      if (data && Array.isArray(data.errores) && data.errores.length) {
+        return data.errores.map((e) => e.msg).join(', ');
+      }
+      return porDefecto;
+    }
+
+    function cerrarSesionLocal() {
+      ['token', 'email', 'nombre', 'rol', 'img', 'google', 'id_partida'].forEach((k) => localStorage.removeItem(k));
+      idPartida = null;
+      preguntaActual = null;
+      showLoggedOut();
     }
 
     async function api(ruta, metodo = 'GET', body = null) {
@@ -546,6 +561,33 @@
       return { ok: res.ok, status: res.status, data };
     }
 
+    async function graphql(endpoint, query, requiereAuth = false) {
+      const headers = { 'Content-Type': 'application/json' };
+      const token = localStorage.getItem('token');
+      if (requiereAuth && token) headers['x-token'] = token;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ query })
+      });
+
+      let payload = {};
+      try { payload = await res.json(); } catch (e) {}
+
+      if (res.status === 401 && token) {
+        cerrarSesionLocal();
+        setStatus('auth_status', 'Tu sesión ha caducado. Vuelve a iniciar sesión.', 'error');
+      }
+
+      if (!res.ok || (Array.isArray(payload.errors) && payload.errors.length)) {
+        const msg = (payload.errors && payload.errors[0] && payload.errors[0].message) || payload.msg || ('Error HTTP ' + res.status);
+        return { ok: false, status: res.status, data: { msg } };
+      }
+
+      return { ok: true, status: res.status, data: payload.data || {} };
+    }
+
     function guardarSesion(usu, token, img, conGoogle) {
       localStorage.setItem('token', token || '');
       localStorage.setItem('email', usu.email || '');
@@ -554,13 +596,6 @@
       localStorage.setItem('img', img || '');
       localStorage.setItem('google', conGoogle ? '1' : '0');
       showLoggedIn();
-    }
-
-    function cerrarSesionLocal() {
-      ['token', 'email', 'nombre', 'rol', 'img', 'google', 'id_partida'].forEach((k) => localStorage.removeItem(k));
-      idPartida = null;
-      preguntaActual = null;
-      showLoggedOut();
     }
 
     function showLoggedIn() {
@@ -644,14 +679,6 @@
       } catch (error) {
         setStatus('auth_status', 'No se pudo registrar: ' + error.message, 'error');
       }
-    }
-
-    function mensajeError(data, porDefecto) {
-      if (data && data.msg) return data.msg;
-      if (data && Array.isArray(data.errores) && data.errores.length) {
-        return data.errores.map((e) => e.msg).join(', ');
-      }
-      return porDefecto;
     }
 
     async function handleCredentialResponse(response) {
@@ -749,7 +776,6 @@
       }
     }
 
-    let comodinesUsados = [];
     function actualizarComodines() {
       $('btn_cincuenta').disabled = ocupado || comodinesUsados.includes('50:50');
       $('btn_publico').disabled = ocupado || comodinesUsados.includes('Consultar al público');
@@ -902,16 +928,32 @@
       cont.replaceChildren();
       setStatus('ranking_status', 'Cargando...');
 
-      const { ok, data } = await api('/ranking');
+      const query = `
+        query {
+          ranking {
+            premios_totales_de_todos
+            ranking {
+              posicion
+              nombre
+              premio_total
+              partidas
+              ganadas
+            }
+          }
+        }
+      `;
+
+      const { ok, data } = await graphql(graphqlPublicUrl, query, false);
       if (!ok) return setStatus('ranking_status', mensajeError(data, 'No se pudo obtener el ranking'), 'error');
 
-      if (!data.ranking) return setStatus('ranking_status', data.msg || 'Todavía no hay datos.');
+      const r = data.ranking;
+      if (!r || !r.ranking) return setStatus('ranking_status', 'Todavía no hay datos.');
 
       cont.appendChild(crearTabla(
         ['#', 'Jugador', 'Premio total', 'Partidas', 'Ganadas'],
-        data.ranking.map((r) => [r.posicion, r.nombre, r.premio_total + ' €', r.partidas, r.ganadas])
+        r.ranking.map((item) => [item.posicion, item.nombre, item.premio_total + ' €', item.partidas, item.ganadas])
       ));
-      setStatus('ranking_status', 'Premios ganados entre todos: ' + data.premios_totales_de_todos + ' €');
+      setStatus('ranking_status', 'Premios ganados entre todos: ' + r.premios_totales_de_todos + ' €');
     }
 
     async function verMisEstadisticas() {
@@ -919,108 +961,99 @@
       cont.replaceChildren();
       setStatus('ranking_status', 'Cargando...');
 
-      const { ok, data } = await api('/estadisticas/mias');
+      const query = `
+        query {
+          misEstadisticas {
+            partidas_jugadas
+            ganadas
+            plantadas
+            perdidas
+            premio_total
+            mejor_premio
+            preguntas_respondidas
+            aciertos
+            porcentaje_acierto
+            preguntas_falladas {
+              texto_pregunta
+              categoria
+              ronda
+            }
+          }
+        }
+      `;
+
+      const { ok, data } = await graphql(graphqlPrivateUrl, query, true);
       if (!ok) return setStatus('ranking_status', mensajeError(data, 'No se pudieron obtener tus estadísticas'), 'error');
 
-      cont.appendChild(crearTabla(['Estadística', 'Valor'], [
-        ['Partidas jugadas', data.partidas_jugadas],
-        ['Ganadas', data.ganadas],
-        ['Plantadas', data.plantadas],
-        ['Perdidas', data.perdidas],
-        ['Premio total', data.premio_total + ' €'],
-        ['Mejor premio', data.mejor_premio + ' €'],
-        ['Preguntas respondidas', data.preguntas_respondidas],
-        ['Aciertos', data.aciertos],
-        ['Porcentaje de acierto', data.porcentaje_acierto + ' %']
-      ]));
+      const m = data.misEstadisticas;
+      if (!m) return setStatus('ranking_status', 'No hay estadísticas disponibles.');
 
-      if (data.preguntas_falladas.length > 0) {
-        const titulo = document.createElement('h4');
-        titulo.textContent = 'Preguntas falladas';
-        cont.appendChild(titulo);
-        cont.appendChild(crearTabla(
-          ['Pregunta', 'Categoría', 'Ronda'],
-          data.preguntas_falladas.map((f) => [f.texto_pregunta, f.categoria, f.ronda])
-        ));
-      }
-      setStatus('ranking_status', '');
+      cont.appendChild(crearTabla(
+        ['Métrica', 'Valor'],
+        [
+          ['Partidas jugadas', m.partidas_jugadas],
+          ['Ganadas', m.ganadas],
+          ['Plantadas', m.plantadas],
+          ['Perdidas', m.perdidas],
+          ['Premio total', m.premio_total + ' €'],
+          ['Mejor premio', m.mejor_premio + ' €'],
+          ['Preguntas respondidas', m.preguntas_respondidas],
+          ['Aciertos', m.aciertos],
+          ['Porcentaje acierto', m.porcentaje_acierto + ' %']
+        ]
+      ));
+      setStatus('ranking_status', 'Preguntas falladas: ' + (m.preguntas_falladas ? m.preguntas_falladas.length : 0));
     }
 
     async function crearPregunta() {
-      const respuestas = [0, 1, 2, 3].map((i) => $('adm_resp' + i).value.trim());
-      const correcta = document.querySelector('input[name="adm_correcta"]:checked');
-      const body = {
-        texto_pregunta: $('adm_texto').value.trim(),
-        categoria: $('adm_categoria').value.trim(),
-        dificultad: Number($('adm_dificultad').value),
-        respuestas,
-        indice_correcta: Number(correcta.value)
-      };
+      const texto_pregunta = $('adm_texto').value.trim();
+      const categoria = $('adm_categoria').value.trim();
+      const dificultad = Number($('adm_dificultad').value);
+      const correctaIdx = Number(document.querySelector('input[name="adm_correcta"]:checked').value);
+      const respuestas = [0, 1, 2, 3].map((i) => ({
+        texto_respuesta: $('adm_resp' + i).value.trim(),
+        es_correcta: i === correctaIdx
+      }));
 
-      try {
-        setStatus('adm_status', 'Creando...');
-        const { ok, data } = await api('/preguntas', 'POST', body);
-        if (!ok) throw new Error(mensajeError(data, 'No se pudo crear la pregunta'));
-        setStatus('adm_status', 'Pregunta creada (id ' + data.id_pregunta + ').', 'ok');
-        ['adm_texto', 'adm_categoria', 'adm_resp0', 'adm_resp1', 'adm_resp2', 'adm_resp3'].forEach((id) => { $(id).value = ''; });
-      } catch (error) {
-        setStatus('adm_status', error.message, 'error');
+      if (!texto_pregunta || !categoria || respuestas.some((r) => !r.texto_respuesta)) {
+        return setStatus('adm_status', 'Rellena el enunciado, la categoría y las 4 respuestas.', 'error');
       }
+
+      const { ok, data } = await api('/preguntas', 'POST', { texto_pregunta, categoria, dificultad, respuestas });
+      if (!ok) return setStatus('adm_status', mensajeError(data, 'No se pudo crear la pregunta'), 'error');
+
+      setStatus('adm_status', 'Pregunta creada.', 'ok');
+      $('adm_texto').value = '';
+      $('adm_categoria').value = '';
+      [0, 1, 2, 3].forEach((i) => { $('adm_resp' + i).value = ''; });
     }
 
-    window.onload = () => {
-      if (!googleClientId || String(googleClientId).startsWith('TU_CLIENT_ID')) {
-        setStatus('auth_status', 'Configura GOOGLE_CLIENT_ID en public/config.local.js para usar Google Sign-In.');
-      }
+    $('btn_login').addEventListener('click', login);
+    $('btn_registro').addEventListener('click', registro);
+    $('btn_ir_registro').addEventListener('click', () => {
+      $('form_login').style.display = 'none';
+      $('form_registro').style.display = 'block';
+      setStatus('auth_status', '');
+    });
+    $('btn_ir_login').addEventListener('click', () => {
+      $('form_registro').style.display = 'none';
+      $('form_login').style.display = 'block';
+      setStatus('auth_status', '');
+    });
+    $('g_id_signout').addEventListener('click', cerrarSesionLocal);
+    $('btn_foto').addEventListener('click', subirFoto);
+    $('btn_nueva').addEventListener('click', nuevaPartida);
+    $('btn_siguiente').addEventListener('click', pedirPregunta);
+    $('btn_plantarse').addEventListener('click', plantarse);
+    $('btn_cincuenta').addEventListener('click', () => usarComodin('cincuenta'));
+    $('btn_publico').addEventListener('click', () => usarComodin('publico'));
+    $('btn_segunda').addEventListener('click', () => usarComodin('segunda'));
+    $('btn_ranking').addEventListener('click', verRanking);
+    $('btn_mias').addEventListener('click', verMisEstadisticas);
+    $('btn_crear_pregunta').addEventListener('click', crearPregunta);
 
-      if (localStorage.getItem('token') && localStorage.getItem('email')) {
-        showLoggedIn();
-      } else {
-        showLoggedOut();
-      }
-
-      $('btn_login').addEventListener('click', login);
-      $('btn_registro').addEventListener('click', registro);
-      $('btn_ir_registro').addEventListener('click', () => {
-        $('form_login').style.display = 'none';
-        $('form_registro').style.display = 'block';
-      });
-      $('btn_ir_login').addEventListener('click', () => {
-        $('form_registro').style.display = 'none';
-        $('form_login').style.display = 'block';
-      });
-
-      $('btn_foto').addEventListener('click', subirFoto);
-
-      $('btn_nueva').addEventListener('click', nuevaPartida);
-      $('btn_siguiente').addEventListener('click', pedirPregunta);
-      $('btn_plantarse').addEventListener('click', plantarse);
-      $('btn_cincuenta').addEventListener('click', () => usarComodin('cincuenta'));
-      $('btn_publico').addEventListener('click', () => usarComodin('publico'));
-      $('btn_segunda').addEventListener('click', () => usarComodin('segunda'));
-
-      $('btn_crear_pregunta').addEventListener('click', crearPregunta);
-
-      $('btn_ranking').addEventListener('click', verRanking);
-      $('btn_mias').addEventListener('click', verMisEstadisticas);
-
-      $('g_id_signout').addEventListener('click', () => {
-        const email = localStorage.getItem('email');
-        const conGoogle = localStorage.getItem('google') === '1';
-        cerrarSesionLocal();
-
-        if (conGoogle && window.google?.accounts?.id) {
-          google.accounts.id.disableAutoSelect();
-          if (email) {
-            google.accounts.id.revoke(email, () => window.location.reload());
-            return;
-          }
-        }
-        window.location.reload();
-      });
-    };
+    if (localStorage.getItem('token')) showLoggedIn();
+    else showLoggedOut();
   </script>
-
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </body>
 </html>

@@ -22,3 +22,26 @@ export const validarJWT = (req, res, next) => {
         return res.status(401).json({ msg: 'Token no válido.' });
     }
 }
+
+export const validarJWT_GQL = (context) => {
+    const token = context.req.headers['x-token'];
+    if (!token) {
+        throw new Error('No hay token en la solicitud.');
+    }
+
+    try {
+        const payload = jwt.verify(token, process.env.SECRETORPRIVATEKEY);
+        const uid = payload.user_id ?? payload.uid;
+        const roles = payload.rol ?? payload.roles;
+
+        if (!uid) {
+            throw new Error('Token sin user_id.');
+        }
+
+        context.user = { uid, user_id: uid, roles, rol: roles };
+    } catch (error) {
+        throw new Error('Token no válido.');
+    }
+
+    return context;
+};
